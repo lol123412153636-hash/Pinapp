@@ -23,6 +23,49 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Configure Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          def centralPattern = ~/^https:\/\/(repo\.maven\.apache\.org|repo1\.maven\.org)\/maven2\/?/
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def fallbackUrl = 'https://repo.maven.apache.org/maven2/'
+
+          def routeRepositories = { RepositoryHandler repositories ->
+              def routed = false
+              repositories.all { repository ->
+                  if (repository instanceof MavenArtifactRepository) {
+                      def url = repository.url.toString()
+                      if (url =~ centralPattern) {
+                          repository.url = url.replaceFirst(centralPattern, mirrorUrl)
+                          routed = true
+                      }
+                  }
+              }
+              if (routed && repositories.findByName('mavenCentralFallback') == null) {
+                  repositories.maven {
+                      name = 'mavenCentralFallback'
+                      url = fallbackUrl
+                  }
+              }
+          }
+
+          beforeSettings { settings ->
+              routeRepositories(settings.pluginManagement.repositories)
+          }
+          settingsEvaluated { settings ->
+              routeRepositories(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              buildscript {
+                  routeRepositories(repositories)
+              }
+              repositories {
+                  routeRepositories(this)
+              }
+          }
+          EOF
+
       - name: Arrange files into Android project structure
         run: |
           mkdir -p app/src/main/java/com/example/screenpintest
@@ -30,18 +73,14 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/xml
 
-          # Move manifest
           if [ -f AndroidManifest.xml ]; then mv AndroidManifest.xml app/src/main/; fi
           if [ -f app/AndroidManifest.xml ]; then mv app/AndroidManifest.xml app/src/main/; fi
-
-          # Move Kotlin sources
           if [ -f MainActivity.kt ]; then mv MainActivity.kt app/src/main/java/com/example/screenpintest/; fi
           if [ -f PinAccessibilityService.kt ]; then mv PinAccessibilityService.kt app/src/main/java/com/example/screenpintest/; fi
           for f in app/MainActivity.kt app/PinAccessibilityService.kt; do
             [ -f "$f" ] && mv "$f" app/src/main/java/com/example/screenpintest/
           done
 
-          # Move resources from root res/ and .res/
           shopt -s nullglob
           for d in res .res; do
             if [ -d "$d" ]; then
@@ -52,7 +91,6 @@ jobs:
             fi
           done
 
-          # Fallback copies from root or misplaced resource files
           [ -f res/activity_main.xml ] && cp res/activity_main.xml app/src/main/res/layout/ || true
           [ -f res/strings.xml ] && cp res/strings.xml app/src/main/res/values/ || true
           [ -f res/themes.xml ] && cp res/themes.xml app/src/main/res/values/ || true
@@ -67,15 +105,6 @@ jobs:
           find app/src/main/res -name "*.xml" -exec sed -i '1{/^[[:space:]]*$/d; s/^[[:space:]]*//}' {} \;
           find app/src/main -maxdepth 1 -name "AndroidManifest.xml" -exec sed -i '1s/^\xEF\xBB\xBF//' {} \;
           find app/src/main -maxdepth 1 -name "AndroidManifest.xml" -exec sed -i '1{/^[[:space:]]*$/d; s/^[[:space:]]*//}' {} \;
-
-          # Ensure no nested duplicate subfolders exist under res/
-          for sub in layout values xml; do
-            for d in res .res; do
-              if [ -d "$d/$sub/$sub" ]; then
-                cp -r "$d/$sub/$sub/"* app/src/main/res/$sub/ 2>/dev/null || true
-              fi
-            done
-          done
 
           echo "--- Final structure ---"
           find app/src -type f
@@ -121,8 +150,19 @@ jobs:
           }
           EOF
 
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
+      - name: Build debug APK (with retry)
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt/3"
+            if gradle assembleDebug --stacktrace --no-daemon; then
+              exit 0
+            fi
+            if [ $attempt -lt 3 ]; then
+              echo "Build failed, retrying in $((attempt * 15))s..."
+              sleep $((attempt * 15))
+            fi
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
