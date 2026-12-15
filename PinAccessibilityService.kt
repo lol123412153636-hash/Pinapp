@@ -3,15 +3,6 @@ package com.example.screenpintest
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 
-/**
- * Watches window state changes and system announcements to detect
- * screen-pinning transitions.
- *
- * The system "Screen pinned" / "Screen unpinned" toast is announced
- * as TYPE_ANNOUNCEMENT (and sometimes TYPE_NOTIFICATION_STATE_CHANGED)
- * with package com.android.systemui. We also inspect window title/text
- * on TYPE_WINDOW_STATE_CHANGED for the pinning confirmation dialog.
- */
 class PinAccessibilityService : AccessibilityService() {
 
     companion object {
@@ -21,12 +12,10 @@ class PinAccessibilityService : AccessibilityService() {
         @Volatile var lastKnownPinned: Boolean? = null
             private set
 
-        // Simple listener so MainActivity can be notified live
         @Volatile var listener: ((Boolean?, String) -> Unit)? = null
 
         private val PIN_HINTS = listOf(
-            "screen pinned", "screen pinning", "pinning", "pinned",
-            "screen unpinned", "unpinned", "pin off"
+            "screen pinned", "screen pinning", "pinning", "pinned"
         )
         private val UNPIN_HINTS = listOf(
             "unpinned", "pin off", "screen is no longer pinned", "exit pin"
@@ -36,7 +25,7 @@ class PinAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         isRunning = true
-        notify(listener?.let { (lastKnownPinned) }, "service connected")
+        notify(lastKnownPinned, "service connected")
     }
 
     override fun onDestroy() {
@@ -59,7 +48,6 @@ class PinAccessibilityService : AccessibilityService() {
         val combined = texts.joinToString(" ").lowercase()
         if (combined.isBlank()) return
 
-        // Only react to system UI / launcher / system dialogs
         val interestingPkg = pkg == "com.android.systemui" ||
                 pkg == "android" ||
                 pkg.contains("launcher")
