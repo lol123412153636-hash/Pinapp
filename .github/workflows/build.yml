@@ -30,18 +30,14 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/xml
 
-          # Move manifest
           if [ -f AndroidManifest.xml ]; then mv AndroidManifest.xml app/src/main/; fi
           if [ -f app/AndroidManifest.xml ]; then mv app/AndroidManifest.xml app/src/main/; fi
-
-          # Move Kotlin sources
           if [ -f MainActivity.kt ]; then mv MainActivity.kt app/src/main/java/com/example/screenpintest/; fi
           if [ -f PinAccessibilityService.kt ]; then mv PinAccessibilityService.kt app/src/main/java/com/example/screenpintest/; fi
           for f in app/MainActivity.kt app/PinAccessibilityService.kt; do
             [ -f "$f" ] && mv "$f" app/src/main/java/com/example/screenpintest/
           done
 
-          # Move resources from root res/ and .res/
           shopt -s nullglob
           for d in res .res; do
             if [ -d "$d" ]; then
@@ -51,11 +47,13 @@ jobs:
               find "$d" -maxdepth 1 -type f -exec cp {} app/src/main/res/ \; 2>/dev/null || true
             fi
           done
-          # Also handle files directly in res/ root
           [ -f res/activity_main.xml ] && cp res/activity_main.xml app/src/main/res/layout/ || true
           [ -f res/strings.xml ] && cp res/strings.xml app/src/main/res/values/ || true
           [ -f res/themes.xml ] && cp res/themes.xml app/src/main/res/values/ || true
           [ -f res/accessibility_service_config.xml ] && cp res/accessibility_service_config.xml app/src/main/res/xml/ || true
+
+          # 关键：清理所有 XML 文件开头的空白字符
+          find app/src/main/res -name "*.xml" -exec sed -i '1s/^[[:space:]]*//' {} \;
 
           echo "--- Final structure ---"
           find app/src -type f
