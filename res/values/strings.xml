@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Screen Pin Test</string>
+    <string name="accessibility_description">Detects system screen-pinning state changes (e.g. "Screen pinned / unpinned" announcements) so the test app can report the current pin status.</string>
+</resources>
