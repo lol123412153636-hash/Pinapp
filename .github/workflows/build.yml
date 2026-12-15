@@ -38,30 +38,39 @@ jobs:
             [ -f "$f" ] && mv "$f" app/src/main/java/com/example/screenpintest/
           done
 
-          shopt -s nullglob
+          # Copy resources from res/ and .res/ (including .res/xml)
           for d in res .res; do
             if [ -d "$d" ]; then
               [ -d "$d/layout" ] && cp -r "$d/layout/"* app/src/main/res/layout/ 2>/dev/null || true
               [ -d "$d/values" ] && cp -r "$d/values/"* app/src/main/res/values/ 2>/dev/null || true
               [ -d "$d/xml" ] && cp -r "$d/xml/"* app/src/main/res/xml/ 2>/dev/null || true
-              find "$d" -maxdepth 1 -type f -exec cp {} app/src/main/res/ \; 2>/dev/null || true
+              find "$d" -type f -name "*.xml" -exec cp {} app/src/main/res/xml/ \; 2>/dev/null || true
             fi
           done
 
-          [ -f res/activity_main.xml ] && cp res/activity_main.xml app/src/main/res/layout/ || true
-          [ -f res/strings.xml ] && cp res/strings.xml app/src/main/res/values/ || true
-          [ -f res/themes.xml ] && cp res/themes.xml app/src/main/res/values/ || true
-          [ -f res/accessibility_service_config.xml ] && cp res/accessibility_service_config.xml app/src/main/res/xml/ || true
-          [ -f activity_main.xml ] && cp activity_main.xml app/src/main/res/layout/ || true
-          [ -f strings.xml ] && cp strings.xml app/src/main/res/values/ || true
-          [ -f themes.xml ] && cp themes.xml app/src/main/res/values/ || true
-          [ -f accessibility_service_config.xml ] && cp accessibility_service_config.xml app/src/main/res/xml/ || true
+          # Overwrite/copy known resource files by name from anywhere in the repo
+          find . -maxdepth 4 -name "activity_main.xml" -exec cp {} app/src/main/res/layout/ \; 2>/dev/null || true
+          find . -maxdepth 4 -name "strings.xml" -exec cp {} app/src/main/res/values/ \; 2>/dev/null || true
+          find . -maxdepth 4 -name "themes.xml" -exec cp {} app/src/main/res/values/ \; 2>/dev/null || true
+          find . -maxdepth 4 -name "accessibility_service_config.xml" -exec cp {} app/src/main/res/xml/ \; 2>/dev/null || true
+
+          # Guarantee accessibility_service_config.xml exists
+          if [ ! -f app/src/main/res/xml/accessibility_service_config.xml ]; then
+            cat > app/src/main/res/xml/accessibility_service_config.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeNotificationStateChanged|typeAnnouncement"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+              android:canRetrieveWindowContent="true"
+              android:description="@string/accessibility_description"
+              android:notificationTimeout="100" />
+          EOF
+          fi
 
           # Clean BOM and leading whitespace/blank lines from ALL XML files
-          find app/src/main/res -name "*.xml" -exec sed -i '1s/^\xEF\xBB\xBF//' {} \;
-          find app/src/main/res -name "*.xml" -exec sed -i '1{/^[[:space:]]*$/d; s/^[[:space:]]*//}' {} \;
-          find app/src/main -maxdepth 1 -name "AndroidManifest.xml" -exec sed -i '1s/^\xEF\xBB\xBF//' {} \;
-          find app/src/main -maxdepth 1 -name "AndroidManifest.xml" -exec sed -i '1{/^[[:space:]]*$/d; s/^[[:space:]]*//}' {} \;
+          find app/src/main -name "*.xml" -exec sed -i '1s/^\xEF\xBB\xBF//' {} \;
+          find app/src/main -name "*.xml" -exec sed -i '1{/^[[:space:]]*$/d; s/^[[:space:]]*//}' {} \;
 
           echo "--- Final structure ---"
           find app/src -type f
