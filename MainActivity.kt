@@ -10,7 +10,6 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -20,7 +19,6 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastPollState: Int = ActivityManager.LOCK_TASK_MODE_NONE
-
     private val logBuffer = StringBuilder()
 
     private val pollRunnable = object : Runnable {
@@ -61,7 +59,6 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        // Subscribe to accessibility service live events
         PinAccessibilityService.listener = { pinned, msg ->
             runOnUiThread {
                 appendLog(msg)
@@ -151,7 +148,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun appendLog(line: String) {
         logBuffer.append(line).append('\n')
-        // Keep last ~100 lines
         val lines = logBuffer.lines()
         if (lines.size > 100) {
             logBuffer.setLength(0)
