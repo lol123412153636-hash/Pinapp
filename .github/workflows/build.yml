@@ -23,6 +23,84 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Arrange files into Android project structure
+        run: |
+          mkdir -p app/src/main/java/com/example/screenpintest
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/xml
+
+          # Move manifest
+          if [ -f AndroidManifest.xml ]; then mv AndroidManifest.xml app/src/main/; fi
+          if [ -f app/AndroidManifest.xml ]; then mv app/AndroidManifest.xml app/src/main/; fi
+
+          # Move Kotlin sources
+          if [ -f MainActivity.kt ]; then mv MainActivity.kt app/src/main/java/com/example/screenpintest/; fi
+          if [ -f PinAccessibilityService.kt ]; then mv PinAccessibilityService.kt app/src/main/java/com/example/screenpintest/; fi
+          for f in app/MainActivity.kt app/PinAccessibilityService.kt; do
+            [ -f "$f" ] && mv "$f" app/src/main/java/com/example/screenpintest/
+          done
+
+          # Move resources from root res/ and .res/
+          shopt -s nullglob
+          for d in res .res; do
+            if [ -d "$d" ]; then
+              [ -d "$d/layout" ] && cp -r "$d/layout/"* app/src/main/res/layout/ 2>/dev/null || true
+              [ -d "$d/values" ] && cp -r "$d/values/"* app/src/main/res/values/ 2>/dev/null || true
+              [ -d "$d/xml" ] && cp -r "$d/xml/"* app/src/main/res/xml/ 2>/dev/null || true
+              find "$d" -maxdepth 1 -type f -exec cp {} app/src/main/res/ \; 2>/dev/null || true
+            fi
+          done
+          # Also handle files directly in res/ root
+          [ -f res/activity_main.xml ] && cp res/activity_main.xml app/src/main/res/layout/ || true
+          [ -f res/strings.xml ] && cp res/strings.xml app/src/main/res/values/ || true
+          [ -f res/themes.xml ] && cp res/themes.xml app/src/main/res/values/ || true
+          [ -f res/accessibility_service_config.xml ] && cp res/accessibility_service_config.xml app/src/main/res/xml/ || true
+
+          echo "--- Final structure ---"
+          find app/src -type f
+
+      - name: Ensure app/build.gradle is correct
+        run: |
+          cat > app/build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+
+          android {
+              namespace 'com.example.screenpintest'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.example.screenpintest"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.13.1'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'com.google.android.material:material:1.12.0'
+          }
+          EOF
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
